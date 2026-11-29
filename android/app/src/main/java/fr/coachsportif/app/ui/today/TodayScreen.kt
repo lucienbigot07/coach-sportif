@@ -222,6 +222,8 @@ fun ActivityCard(a: PlannedActivity, onStart: (PlannedActivity) -> Unit, onSkip:
             }
         }
         a.notes?.let { CoachText(it, MaterialTheme.typography.bodySmall, muted, Modifier.padding(top = 8.dp)) }
+        val partner = Fmt.partner(a.target)
+        partner?.let { p -> fr.coachsportif.app.ui.components.PartnerNote(p.label, p.general, Modifier.padding(top = 8.dp)) }
         a.lastChange?.takeIf { it.actor != "android_app" }?.let {
             Text("Modifié par le coach" + (it.reason?.let { r -> " : $r" } ?: ""), style = MaterialTheme.typography.bodySmall,
                 color = Amber, modifier = Modifier.padding(top = 8.dp))
@@ -234,7 +236,10 @@ fun ActivityCard(a: PlannedActivity, onStart: (PlannedActivity) -> Unit, onSkip:
                 if (a.exercises.isEmpty() && refs.isNotEmpty())
                     Text("Le coach n'a pas détaillé les exercices. Voici tes références ${Fmt.splitLabel(a.subtype)} :",
                         style = MaterialTheme.typography.bodySmall, color = muted)
-                refs.forEach { ReferenceLine(it) }
+                refs.forEach { r ->
+                    ReferenceLine(r)
+                    partner?.byVariant?.get(r.variantKey)?.let { fr.coachsportif.app.ui.components.PartnerNote(partner.label, listOf(it)) }
+                }
                 Text("Version ${a.version} du coach", style = MaterialTheme.typography.labelSmall, color = muted)
             }
         }

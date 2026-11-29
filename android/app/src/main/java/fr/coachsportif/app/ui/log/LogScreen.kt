@@ -174,8 +174,17 @@ fun LogScreen(date: String, sessionKey: String, onDone: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 }
-                if (s.activity.sport == "strength") {
-                    itemsIndexed(s.draft.exercises, key = { i, e -> "$i-${e.variantKey}" }) { i, e -> ExerciseBlock(vm, i, e) }
+                val partner = Fmt.partner(s.activity.target)
+                partner?.let { p -> item {
+                    fr.coachsportif.app.ui.components.PartnerNote(p.label, p.general, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                } }
+                // course / natation / Hyrox : bloc résultat (distance, durée, FC)
+                if (s.activity.sport != "strength") item { EnduranceBlock(vm, s.activity, s.draft.endurance) }
+                // muscu, et ateliers du Hyrox : séries exercice par exercice
+                if (s.activity.sport == "strength" || s.draft.exercises.isNotEmpty()) {
+                    itemsIndexed(s.draft.exercises, key = { i, e -> "$i-${e.variantKey}" }) { i, e ->
+                        ExerciseBlock(vm, i, e, partner?.let { p -> p.byVariant[e.variantKey]?.let { p.label to it } })
+                    }
                     item {
                         OutlinedButton(
                             onClick = { vm.loadCatalog(); adding = true },
@@ -188,8 +197,6 @@ fun LogScreen(date: String, sessionKey: String, onDone: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted,
                             modifier = Modifier.padding(horizontal = 20.dp))
                     }
-                } else {
-                    item { EnduranceBlock(vm, s.activity, s.draft.endurance) }
                 }
                 item { FeelingBlock(vm, s.draft) }
                 item { Spacer(Modifier.height(24.dp)) }
@@ -235,7 +242,7 @@ fun LogScreen(date: String, sessionKey: String, onDone: () -> Unit) {
 }
 
 @Composable
-private fun ExerciseBlock(vm: LogViewModel, i: Int, e: ExDraft) {
+private fun ExerciseBlock(vm: LogViewModel, i: Int, e: ExDraft, partner: Pair<String, String>? = null) {
     val muted = LocalExtra.current.muted
     val ctx = LocalContext.current
     val allStats by vm.stats.collectAsState()
@@ -263,6 +270,9 @@ private fun ExerciseBlock(vm: LogViewModel, i: Int, e: ExDraft) {
                 e.refLine?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
                 e.targetLine?.let { fr.coachsportif.app.ui.components.CoachText(it, MaterialTheme.typography.bodySmall, muted) }
             }
+        }
+        partner?.let { (label, line) ->
+            fr.coachsportif.app.ui.components.PartnerNote(label, listOf(line), Modifier.padding(top = 6.dp))
         }
         val perfLabel = when (e.unit) { "steps" -> "Pas"; "seconds" -> "Secondes"; "round_trips" -> "A/R"; else -> "Rép." }
         val hasLoad = e.loadBasis != "bodyweight"

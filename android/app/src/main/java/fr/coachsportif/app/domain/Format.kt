@@ -180,6 +180,18 @@ object Fmt {
         return out
     }
 
+    /**
+     * Consignes de la partenaire d'entraînement, publiées par le coach dans target.partner :
+     * { "label": "Copine", "general": ["…"], "exercises": { "<variant_key>": "…" } }
+     */
+    fun partner(t: JsonObject?): Partner? {
+        val p = t?.get("partner") as? JsonObject ?: return null
+        val label = (p["label"] as? JsonPrimitive)?.content ?: "Partenaire"
+        val general = (p["general"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
+        val ex = (p["exercises"] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.let { k to it } }?.toMap().orEmpty()
+        return Partner(label, general, ex).takeIf { general.isNotEmpty() || ex.isNotEmpty() }
+    }
+
     fun parseDecimal(s: String): Double? = s.trim().replace(',', '.').toDoubleOrNull()
 
     /** « 24:02 » ou « 1:02:30 » → secondes ; null si illisible. */
@@ -193,3 +205,5 @@ object Fmt {
         }
     }
 }
+
+data class Partner(val label: String, val general: List<String>, val byVariant: Map<String, String>)

@@ -281,3 +281,26 @@ fun CoachText(
         }
     }
 }
+
+
+/** Bloc « partenaire » : consignes de la copine / du binôme, plus petit et d'une autre couleur. */
+@androidx.compose.runtime.Composable
+fun PartnerNote(label: String, lines: List<String>, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+    if (lines.isEmpty()) return
+    val c = androidx.compose.material3.MaterialTheme.colorScheme.tertiary
+    androidx.compose.foundation.layout.Row(
+        modifier.fillMaxWidth()
+            .background(c.copy(alpha = 0.10f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        androidx.compose.material3.Text("👩", style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
+        androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(6.dp))
+        androidx.compose.foundation.layout.Column {
+            androidx.compose.material3.Text(label, style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                color = c, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            lines.forEach {
+                androidx.compose.material3.Text(it, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, color = c)
+            }
+        }
+    }
+}
