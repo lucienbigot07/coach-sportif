@@ -260,3 +260,24 @@ fun SegmentBar(colors: List<Pair<Color, Boolean>>, modifier: Modifier = Modifier
         }
     }
 }
+
+/**
+ * Texte du coach : les lignes commençant par 👩 concernent la partenaire d'entraînement
+ * (charges / allures adaptées) et s'affichent en plus petit, dans une autre couleur.
+ */
+@androidx.compose.runtime.Composable
+fun CoachText(
+    text: String,
+    style: androidx.compose.ui.text.TextStyle,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+) {
+    androidx.compose.foundation.layout.Column(modifier) {
+        text.lines().filter { it.isNotBlank() }.forEach { l ->
+            if (l.trimStart().startsWith("👩"))
+                androidx.compose.material3.Text(l.trim(), style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.tertiary)
+            else androidx.compose.material3.Text(l, style = style, color = color)
+        }
+    }
+}

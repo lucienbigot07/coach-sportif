@@ -51,6 +51,7 @@ import fr.coachsportif.app.domain.Fmt
 import fr.coachsportif.app.domain.PlannedActivity
 import fr.coachsportif.app.ui.components.CoachLink
 import fr.coachsportif.app.ui.components.InfoBox
+import fr.coachsportif.app.ui.components.CoachText
 import fr.coachsportif.app.ui.components.LaneCard
 import fr.coachsportif.app.ui.components.ResultSummary
 import fr.coachsportif.app.ui.components.ScreenHeader
@@ -220,7 +221,7 @@ fun ActivityCard(a: PlannedActivity, onStart: (PlannedActivity) -> Unit, onSkip:
                 }
             }
         }
-        a.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(top = 8.dp)) }
+        a.notes?.let { CoachText(it, MaterialTheme.typography.bodySmall, muted, Modifier.padding(top = 8.dp)) }
         a.lastChange?.takeIf { it.actor != "android_app" }?.let {
             Text("Modifié par le coach" + (it.reason?.let { r -> " : $r" } ?: ""), style = MaterialTheme.typography.bodySmall,
                 color = Amber, modifier = Modifier.padding(top = 8.dp))
@@ -304,8 +305,10 @@ fun ReferenceLine(e: ExerciseRef) {
         } ?: Fmt.historical(e.reference?.historicalReference)?.let {
             Text("Référence : $it${Fmt.loadBasisLabel(e.loadBasis)}", style = MaterialTheme.typography.labelMedium)
         }
-        if (e.targetSets != null) Text(
-            e.notes?.let { "🎯 $it" } ?: ("🎯 ${e.targetSets} × ${e.targetReps ?: e.targetSteps?.let { "$it pas" } ?: e.targetSeconds?.let { "$it s" } ?: "?"}" +
+        if (e.targetSets != null && e.notes != null)
+            CoachText("🎯 ${e.notes}", MaterialTheme.typography.labelMedium, MaterialTheme.colorScheme.primary)
+        else if (e.targetSets != null) Text(
+            ("🎯 ${e.targetSets} × ${e.targetReps ?: e.targetSteps?.let { "$it pas" } ?: e.targetSeconds?.let { "$it s" } ?: "?"}" +
                 (e.targetLoadKg?.let { " à ${Fmt.num(it)} kg" } ?: "") + (e.rirMin?.let { ", RIR $it–${e.rirMax ?: it}" } ?: "")),
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         else Fmt.futureTarget(e.reference?.futureTargetNotValidated)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
@@ -348,7 +351,7 @@ private fun RaceCard(r: RaceInfo) {
             val lines = Fmt.target(a.target).filterNot { it.startsWith("Distance") }
             if (lines.isNotEmpty() || a.notes != null) InfoBox(Modifier.padding(top = 10.dp)) {
                 lines.forEach { Text(it, style = MaterialTheme.typography.labelMedium) }
-                a.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
+                a.notes?.let { CoachText(it, MaterialTheme.typography.bodySmall, muted) }
             }
         }
     }

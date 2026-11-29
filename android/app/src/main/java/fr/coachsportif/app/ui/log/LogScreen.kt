@@ -261,7 +261,7 @@ private fun ExerciseBlock(vm: LogViewModel, i: Int, e: ExDraft) {
             Spacer(Modifier.height(10.dp))
             InfoBox {
                 e.refLine?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
-                e.targetLine?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
+                e.targetLine?.let { fr.coachsportif.app.ui.components.CoachText(it, MaterialTheme.typography.bodySmall, muted) }
             }
         }
         val perfLabel = when (e.unit) { "steps" -> "Pas"; "seconds" -> "Secondes"; "round_trips" -> "A/R"; else -> "Rép." }
