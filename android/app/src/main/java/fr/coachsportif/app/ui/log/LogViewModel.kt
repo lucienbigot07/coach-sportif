@@ -61,6 +61,7 @@ data class ExDraft(
     val sets: List<SetDraft> = emptyList(),
     val comment: String = "",             // commentaire libre sur l'exercice (sensations, réglage machine…)
     val added: Boolean = false,           // ajouté pendant la séance, hors programme du coach
+    val partnerSets: List<SetDraft> = emptyList(), // séries de la partenaire (mode duo), envoyées dans les notes
     val newVariant: NewVariantIn? = null, // machine jamais enregistrée : créée à l'envoi
     val options: List<VariantOption> = emptyList(), // choix barre / machine…, vide si une seule possibilité
 )
@@ -97,6 +98,9 @@ data class LogDraft(
     val rpe: Int? = null,
     val notes: String = "",
     val startedAtMs: Long = System.currentTimeMillis(),
+    val duo: Boolean = false,             // séance faite avec la partenaire : on saisit aussi ses valeurs
+    val partnerName: String = "Copine",
+    val partnerNotes: String = "",
 )
 
 sealed interface LogUi {
@@ -183,6 +187,7 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
         }
         val leftovers = saved.exercises.filter { it.variantKey !in freshKeys && hasData(it) }
         return fresh.copy(exercises = merged + leftovers, rpe = saved.rpe, notes = saved.notes,
+            duo = saved.duo || fresh.duo, partnerNotes = saved.partnerNotes,
             endurance = saved.endurance, startedAtMs = saved.startedAtMs)
     }
 
@@ -234,7 +239,9 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
         val refs: List<ExerciseRef> = a.exercises.ifEmpty { a.splitReferences }
         val nSets = (a.target["sets_per_exercise_approx"]?.toString()?.toIntOrNull()) ?: 3
         val alts = a.target["alternatives"] as? JsonObject
-        return LogDraft(activityVersion = a.version, exercises = refs.map { e ->
+        val partner = Fmt.partner(a.target)
+        return withDuo(LogDraft(activityVersion = a.version, duo = partner != null,
+            partnerName = partner?.label ?: "Copine", exercises = refs.map { e ->
             val ll = e.reference?.lastLogged
             val last = ll?.sets
             val load = e.targetLoadKg ?: last?.firstOrNull()?.loadKg
@@ -257,7 +264,56 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
                 else ex.copy(options = listOf(VariantOption(e.variantKey, e.equipmentVariant?.let { "${e.name} ($it)" } ?: e.name,
                     ex.targetLine)) + extra)
             }
+        }))
+    }
+
+    /** Mode duo : chaque exercice reçoit autant de lignes partenaire que de séries de travail. */
+    private fun withDuo(d: LogDraft): LogDraft = if (!d.duo) d else d.copy(exercises = d.exercises.map { e ->
+        if (e.partnerSets.isNotEmpty()) e
+        else e.copy(partnerSets = List(e.sets.count { !it.isWarmup }.coerceAtLeast(1)) { SetDraft() })
+    })
+
+    fun setDuo(on: Boolean) = edit { d -> withDuo(d.copy(duo = on)) }
+
+    fun editPartnerSet(ex: Int, set: Int, transform: (SetDraft) -> SetDraft) = edit { d ->
+        d.copy(exercises = d.exercises.mapIndexed { i, e ->
+            if (i != ex) e else e.copy(partnerSets = e.partnerSets.mapIndexed { j, s -> if (j == set) transform(s) else s })
         })
+    }
+
+    /** Coche une série de la partenaire ; valeurs vides = reprises de sa série précédente. */
+    fun togglePartnerDone(ex: Int, set: Int, checked: Boolean) = edit { d ->
+        d.copy(exercises = d.exercises.mapIndexed { i, e ->
+            if (i != ex) e else e.copy(partnerSets = e.partnerSets.mapIndexed { j, s ->
+                if (j != set) s else if (!checked) s.copy(done = false) else {
+                    val before = e.partnerSets.take(j)
+                    s.copy(done = true,
+                        perf = s.perf.ifBlank { before.lastOrNull { it.perf.isNotBlank() }?.perf ?: "" },
+                        load = s.load.ifBlank { before.lastOrNull { it.load.isNotBlank() }?.load ?: "" })
+                }
+            })
+        })
+    }
+
+    fun addPartnerSet(ex: Int) = edit { d ->
+        d.copy(exercises = d.exercises.mapIndexed { i, e ->
+            if (i != ex) e else e.copy(partnerSets = e.partnerSets + SetDraft(load = e.partnerSets.lastOrNull()?.load ?: ""))
+        })
+    }
+
+    /** Résumé des valeurs de la partenaire, ajouté aux notes de la séance (son historique reste séparé du tien). */
+    private fun partnerSummary(d: LogDraft): List<String> {
+        if (!d.duo) return emptyList()
+        val out = mutableListOf<String>()
+        d.exercises.forEach { e ->
+            val done = e.partnerSets.filter { it.done && it.perf.isNotBlank() }
+            if (done.isEmpty()) return@forEach
+            val unit = when (e.unit) { "steps" -> " pas"; "seconds" -> " s"; "round_trips" -> " A/R"; else -> "" }
+            out += "👩 ${d.partnerName} — ${e.name} : " + done.joinToString(" / ") { s ->
+                (Fmt.parseDecimal(s.load)?.let { "${Fmt.num(it)} kg × " } ?: "") + s.perf.trim() + unit }
+        }
+        d.partnerNotes.trim().takeIf { it.isNotEmpty() }?.let { out += "👩 ${d.partnerName} : $it" }
+        return out
     }
 
     private fun loadStats() {
@@ -477,7 +533,8 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
         return CompletionPayload(
             plannedSessionKey = a.sessionKey, date = a.date, sport = a.sport, subtype = a.subtype,
             rpe10 = d.rpe?.toDouble(), actualSessionType = en.effortType,
-            notes = (listOfNotNull(d.notes.trim().ifEmpty { null }, deviation) + orphanComments).joinToString("\n").ifBlank { null },
+            notes = (listOfNotNull(d.notes.trim().ifEmpty { null }, deviation) + orphanComments + partnerSummary(d))
+                .joinToString("\n").ifBlank { null },
             startedAt = Instant.ofEpochMilli(d.startedAtMs).toString(), endedAt = Instant.now().toString(),
             sets = sets, endurance = endurance,
         )

@@ -178,12 +178,14 @@ fun LogScreen(date: String, sessionKey: String, onDone: () -> Unit) {
                 partner?.let { p -> item {
                     fr.coachsportif.app.ui.components.PartnerNote(p.label, p.general, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 } }
+                item { DuoSwitch(vm, s.draft) }
                 // course / natation / Hyrox : bloc résultat (distance, durée, FC)
                 if (s.activity.sport != "strength") item { EnduranceBlock(vm, s.activity, s.draft.endurance) }
                 // muscu, et ateliers du Hyrox : séries exercice par exercice
                 if (s.activity.sport == "strength" || s.draft.exercises.isNotEmpty()) {
                     itemsIndexed(s.draft.exercises, key = { i, e -> "$i-${e.variantKey}" }) { i, e ->
-                        ExerciseBlock(vm, i, e, partner?.let { p -> p.byVariant[e.variantKey]?.let { p.label to it } })
+                        ExerciseBlock(vm, i, e, partner?.let { p -> p.byVariant[e.variantKey]?.let { p.label to it } },
+                            duoName = s.draft.partnerName.takeIf { s.draft.duo })
                     }
                     item {
                         OutlinedButton(
@@ -242,7 +244,7 @@ fun LogScreen(date: String, sessionKey: String, onDone: () -> Unit) {
 }
 
 @Composable
-private fun ExerciseBlock(vm: LogViewModel, i: Int, e: ExDraft, partner: Pair<String, String>? = null) {
+private fun ExerciseBlock(vm: LogViewModel, i: Int, e: ExDraft, partner: Pair<String, String>? = null, duoName: String? = null) {
     val muted = LocalExtra.current.muted
     val ctx = LocalContext.current
     val allStats by vm.stats.collectAsState()
@@ -313,6 +315,7 @@ private fun ExerciseBlock(vm: LogViewModel, i: Int, e: ExDraft, partner: Pair<St
             TextButton(onClick = { vm.addSet(i, warmup = false) }) { Text("Ajouter une série") }
             TextButton(onClick = { vm.addSet(i, warmup = true) }) { Text("Échauffement") }
         }
+        duoName?.let { PartnerSets(vm, i, e, it, hasLoad, perfLabel) }
         OutlinedTextField(
             value = e.comment,
             onValueChange = { vm.editComment(i, it) },
@@ -411,6 +414,10 @@ private fun FeelingBlock(vm: LogViewModel, d: LogDraft) {
         HorizontalDivider(Modifier.padding(vertical = 12.dp), color = LocalExtra.current.border)
         OutlinedTextField(d.notes, { v -> vm.edit { it.copy(notes = v) } }, Modifier.fillMaxWidth(),
             label = { Text("Notes, douleurs, sensations") }, minLines = 2, shape = RoundedCornerShape(12.dp))
+        if (d.duo) OutlinedTextField(d.partnerNotes, { v -> vm.edit { it.copy(partnerNotes = v.take(500)) } },
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            label = { Text("👩 ${d.partnerName} : temps de course, ressenti…") }, minLines = 1, shape = RoundedCornerShape(12.dp),
+            textStyle = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -673,5 +680,64 @@ private fun WatchImportButton(vm: LogViewModel, a: PlannedActivity) {
     info?.let { msg ->
         AlertDialog(onDismissRequest = { info = null }, title = { Text("Montre") }, text = { Text(msg) },
             confirmButton = { Button(onClick = { info = null }) { Text("OK") } })
+    }
+}
+
+
+/** Interrupteur « séance en duo » : on saisit aussi les valeurs de la partenaire. */
+@Composable
+private fun DuoSwitch(vm: LogViewModel, d: LogDraft) {
+    val c = MaterialTheme.colorScheme.tertiary
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+        .clip(RoundedCornerShape(14.dp)).background(c.copy(alpha = 0.08f))
+        .clickable { vm.setDuo(!d.duo) }.padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("👩", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Séance en duo avec ${d.partnerName}", style = MaterialTheme.typography.titleSmall)
+            Text(if (d.duo) "Ses valeurs se saisissent sous chacun de tes exercices" else "Active pour saisir aussi ses valeurs",
+                style = MaterialTheme.typography.labelSmall, color = LocalExtra.current.muted)
+        }
+        androidx.compose.material3.Switch(checked = d.duo, onCheckedChange = { vm.setDuo(it) })
+    }
+}
+
+/** Lignes de la partenaire sous un exercice : plus petites, d'une autre couleur. */
+@Composable
+private fun PartnerSets(vm: LogViewModel, i: Int, e: ExDraft, name: String, hasLoad: Boolean, perfLabel: String) {
+    val c = MaterialTheme.colorScheme.tertiary
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)
+        .clip(RoundedCornerShape(12.dp)).background(c.copy(alpha = 0.08f)).padding(10.dp)) {
+        Text("👩 $name", style = MaterialTheme.typography.labelMedium, color = c, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(36.dp))
+            if (hasLoad) Text("kg", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = c)
+            Text(perfLabel, Modifier.weight(1f).padding(start = if (hasLoad) 6.dp else 0.dp),
+                style = MaterialTheme.typography.labelSmall, color = c)
+            Spacer(Modifier.width(40.dp))
+        }
+        e.partnerSets.forEachIndexed { j, s ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("C${j + 1}", Modifier.width(36.dp), style = MaterialTheme.typography.labelMedium, color = c)
+                if (hasLoad) {
+                    NumField(s.load, Modifier.weight(1f), decimal = true) { v -> vm.editPartnerSet(i, j) { it.copy(load = v) } }
+                    Spacer(Modifier.width(6.dp))
+                }
+                NumField(s.perf, Modifier.weight(1f)) { v -> vm.editPartnerSet(i, j) { it.copy(perf = v) } }
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(32.dp).clip(CircleShape)
+                    .background(if (s.done) c else Color.Transparent)
+                    .border(2.dp, c, CircleShape)
+                    .clickable { vm.togglePartnerDone(i, j, !s.done) }
+                    .semantics { contentDescription = if (s.done) "Série de $name validée" else "Valider la série de $name" },
+                    contentAlignment = Alignment.Center) {
+                    if (s.done) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onTertiary, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        TextButton(onClick = { vm.addPartnerSet(i) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
+            Text("+ série pour $name", style = MaterialTheme.typography.labelSmall, color = c)
+        }
     }
 }
