@@ -325,7 +325,9 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
      */
     private fun loadPartnerSession(a: PlannedActivity) = viewModelScope.launch {
         val cur = (ui.value as? LogUi.Ready)?.draft ?: return@launch
-        if (cur.exercises.any { it.partnerSets.isNotEmpty() }) { loadPartnerStats(); return@launch }
+        // brouillon local avec de VRAIES valeurs saisies pour elle : on le garde ; sinon (lignes vides ou seulement
+        // pré-remplies avec une charge), on recharge ce qui est enregistré en base
+        if (cur.exercises.any { e -> e.partnerSets.any { it.perf.isNotBlank() } }) { loadPartnerStats(); return@launch }
         val rows = runCatching { repo.partnerSession(a.date, a.sessionKey, cur.partnerName) }.getOrNull().orEmpty()
         if (rows.isEmpty()) return@launch
         edit { d -> d.copy(duo = true,
