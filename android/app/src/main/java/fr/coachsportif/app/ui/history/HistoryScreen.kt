@@ -75,8 +75,25 @@ class HistoryViewModel(private val repo: Repository) : ViewModel() {
         }.onFailure { error.value = describe(it) }
     }
 
+    /** null = moi ; sinon le nom de la partenaire (« Copine »). */
+    val who = MutableStateFlow<String?>(null)
+    val partnerVariants = MutableStateFlow<List<VariantRow>>(emptyList())
+
+    fun setWho(p: String?) {
+        who.value = p; selected.value = null
+        if (p != null) viewModelScope.launch {
+            runCatching {
+                val known = variants.value.associateBy { it.key }
+                partnerVariants.value = repo.partnerVariants(p).map { pv ->
+                    known[pv.variantKey] ?: VariantRow(pv.variantKey, pv.name, null, null) }
+            }.onFailure { error.value = describe(it) }
+        }
+    }
+
     fun open(key: String) = viewModelScope.launch {
-        runCatching { selected.value = repo.exerciseHistory(key) }.onFailure { error.value = describe(it) }
+        runCatching {
+            selected.value = who.value?.let { repo.partnerHistory(key, it) } ?: repo.exerciseHistory(key)
+        }.onFailure { error.value = describe(it) }
     }
 }
 
@@ -87,6 +104,8 @@ fun HistoryScreen() {
     val variants by vm.variants.collectAsState()
     val selected by vm.selected.collectAsState()
     val error by vm.error.collectAsState()
+    val who by vm.who.collectAsState()
+    val partnerVariants by vm.partnerVariants.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { vm.load() }
 
@@ -127,8 +146,18 @@ fun HistoryScreen() {
                 }
             }
             else -> {
+                item {
+                    Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = who == null, onClick = { vm.setWho(null) }, label = { Text("Moi") })
+                        FilterChip(selected = who != null, onClick = { vm.setWho("Copine") }, label = { Text("👩 Copine") })
+                    }
+                    if (who != null && partnerVariants.isEmpty())
+                        Text("Aucune série enregistrée pour elle pour l'instant. Active « Séance en duo » dans une séance pour saisir ses valeurs.",
+                            style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+                }
                 selected?.let { h -> item { ExerciseDetail(h) } }
-                val groups = variants.groupBy { it.split }
+                val groups = (if (who != null) partnerVariants else variants).groupBy { it.split }
                 groups.forEach { (split, list) ->
                     item(key = "h-$split") {
                         Text(Fmt.splitLabel(split) ?: "Autres", style = MaterialTheme.typography.titleSmall,

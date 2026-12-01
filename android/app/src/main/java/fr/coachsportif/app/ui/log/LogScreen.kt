@@ -315,7 +315,10 @@ private fun ExerciseBlock(vm: LogViewModel, i: Int, e: ExDraft, partner: Pair<St
             TextButton(onClick = { vm.addSet(i, warmup = false) }) { Text("Ajouter une série") }
             TextButton(onClick = { vm.addSet(i, warmup = true) }) { Text("Échauffement") }
         }
-        duoName?.let { PartnerSets(vm, i, e, it, hasLoad, perfLabel) }
+        duoName?.let {
+            val pst by vm.partnerStats.collectAsState()
+            PartnerSets(vm, i, e, it, hasLoad, perfLabel, pst[e.variantKey])
+        }
         OutlinedTextField(
             value = e.comment,
             onValueChange = { vm.editComment(i, it) },
@@ -705,11 +708,15 @@ private fun DuoSwitch(vm: LogViewModel, d: LogDraft) {
 
 /** Lignes de la partenaire sous un exercice : plus petites, d'une autre couleur. */
 @Composable
-private fun PartnerSets(vm: LogViewModel, i: Int, e: ExDraft, name: String, hasLoad: Boolean, perfLabel: String) {
+private fun PartnerSets(vm: LogViewModel, i: Int, e: ExDraft, name: String, hasLoad: Boolean, perfLabel: String, last: VariantStats? = null) {
     val c = MaterialTheme.colorScheme.tertiary
     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)
         .clip(RoundedCornerShape(12.dp)).background(c.copy(alpha = 0.08f)).padding(10.dp)) {
         Text("👩 $name", style = MaterialTheme.typography.labelMedium, color = c, fontWeight = FontWeight.Bold)
+        last?.takeIf { it.lastSets.isNotEmpty() }?.let { l ->
+            Text("Dernière (${l.lastDate?.let { d -> d.substring(8, 10) + "/" + d.substring(5, 7) } ?: "?"}) : " +
+                Fmt.sets(l.lastSets), style = MaterialTheme.typography.labelSmall, color = c)
+        }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(36.dp))
             if (hasLoad) Text("kg", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = c)

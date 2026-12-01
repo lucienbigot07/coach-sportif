@@ -127,6 +127,29 @@ class Repository(
         AppJson.decodeFromJsonElement(ExerciseHistory.serializer(),
             rpc("get_exercise_history", buildJsonObject { put("p_variant_key", variantKey); put("p_limit", 30) }))
 
+    /** Historique de la partenaire sur une variante (même forme que le tien, rangé à part). */
+    suspend fun partnerHistory(variantKey: String, label: String): ExerciseHistory =
+        AppJson.decodeFromJsonElement(ExerciseHistory.serializer(),
+            rpc("get_partner_history", buildJsonObject { put("p_variant_key", variantKey); put("p_label", label); put("p_limit", 30) }))
+
+    suspend fun partnerVariants(label: String): List<fr.coachsportif.app.domain.PartnerVariant> =
+        AppJson.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(fr.coachsportif.app.domain.PartnerVariant.serializer()),
+            rpc("list_partner_variants", buildJsonObject { put("p_label", label) }))
+
+    /** Séries de la partenaire : même file d'attente que tes résultats (hors connexion OK, rejouable sans doublon). */
+    suspend fun savePartner(date: String, sessionKey: String?, label: String,
+                            sets: List<fr.coachsportif.app.domain.PartnerSetIn>, what: String): SaveOutcome {
+        val key = "android-" + UUID.randomUUID()
+        val args = buildJsonObject {
+            put("p_date", date); put("p_session_key", sessionKey); put("p_label", label)
+            put("p_sets", AppJson.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(
+                fr.coachsportif.app.domain.PartnerSetIn.serializer()), sets))
+            put("p_idempotency_key", key); put("p_actor", "android_app")
+        }
+        db.outbox().enqueue(OutboxOp(key, "save_partner_sets", args.toString(), "$what ($label)", System.currentTimeMillis()))
+        return flushOne(key)
+    }
+
     suspend fun variants(): List<VariantRow> =
         AppJson.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(VariantRow.serializer()),
             api.select("exercise_variants?select=key,name,equipment_variant,split&order=split,name", token()))

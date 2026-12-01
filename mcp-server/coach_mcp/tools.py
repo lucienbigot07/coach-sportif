@@ -114,6 +114,20 @@ class ReportedSet(BaseModel):
     notes: str | None = None
 
 
+class PartnerSet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    variant_key: str = Field(description="même variant_key que pour l'utilisateur (machine précise)")
+    exercise_name: str | None = None
+    exercise_position: int | None = None
+    set_index: Annotated[int, Field(ge=1)]
+    is_warmup: bool = False
+    load_kg: float | None = None
+    reps: int | None = None
+    steps: int | None = None
+    seconds: int | None = None
+    notes: str | None = None
+
+
 class EnduranceIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     distance_m: float | None = None
@@ -316,6 +330,29 @@ def build_server(backend: Backend, resolve_identity: IdentityResolver, **server_
                          p_expected_version=expected_version, p_patch=patch,
                          p_reason=f"{reason} (demandé : « {user_approval_reference[:200]} »)",
                          p_idempotency_key=k, p_actor="claude_mcp")
+
+    # ------------------------------------------------------------ partenaire (mode duo)
+    @mcp.tool(annotations=READ, description=(
+        "Historique de la PARTENAIRE d'entraînement (ex. « Copine ») sur une variante : ses séries, séparées de celles "
+        "de l'utilisateur. Sans variante : liste des exercices déjà travaillés par elle."))
+    async def get_partner_history(exercise_variant_id: str | None = None, partner_label: str = "Copine",
+                                  limit: Annotated[int, Field(ge=1, le=100)] = 10) -> dict[str, Any]:
+        if not exercise_variant_id:
+            return {"partner_label": partner_label, "variants": await rpc("list_partner_variants", p_label=partner_label)}
+        return await rpc("get_partner_history", p_variant_key=exercise_variant_id, p_label=partner_label, p_limit=limit)
+
+    @mcp.tool(annotations=WRITE, description=(
+        "Enregistre (remplace) les séries de la PARTENAIRE pour une séance donnée, uniquement avec des valeurs "
+        "données par l'utilisateur. N'affecte jamais les séries de l'utilisateur."))
+    async def record_partner_sets(date: dt.date, sets: list[PartnerSet], user_approval_reference: str,
+                                  session_key: str | None = None, partner_label: str = "Copine",
+                                  idempotency_key: str | None = None) -> dict[str, Any]:
+        if not user_approval_reference or len(user_approval_reference.strip()) < 2:
+            raise ToolError(json.dumps({"success": False, "error": "approval_required", "synchronized": False}))
+        payload = _dump(sets)
+        k = idempotency_key or _auto_key("record_partner_sets", {"d": str(date), "k": session_key, "l": partner_label, "s": payload})
+        return await rpc("save_partner_sets", p_date=_d(date), p_session_key=session_key, p_label=partner_label,
+                         p_sets=payload, p_idempotency_key=k, p_actor="claude_mcp", p_source="user_report")
 
     return mcp
 

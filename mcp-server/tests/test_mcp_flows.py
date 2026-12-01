@@ -45,7 +45,7 @@ def test_outils_exposes(fresh):
     assert set(tools) == {"get_profile", "get_training_context", "list_week_plan", "get_day_plan", "get_exercise_history",
                           "get_recent_completed_sessions", "get_week_summary", "create_plan_draft", "publish_validated_plan",
                           "revise_session", "mark_event_confirmation", "record_user_reported_session",
-                          "correct_session_result"}
+                          "correct_session_result", "get_partner_history", "record_partner_sets"}
     assert tools["get_day_plan"].annotations.read_only_hint is True
     assert "user_approval_reference" in tools["revise_session"].input_schema["required"]
 
@@ -147,3 +147,39 @@ def test_correction_d_un_resultat(fresh):
             return s, r
     s, r = run(go())
     assert r["success"] and r["version"] == s["version"] + 1 and r["result"]["rpe_10"] == 2
+
+
+def test_historique_partenaire_separe(fresh):
+    """Les séries de la copine sont rangées à part et ne touchent jamais à l'historique de l'utilisateur."""
+    async def go():
+        async with Client(build_server(fresh, _resolve)) as c:
+            before = payload(await c.call_tool("get_exercise_history", {"exercise_variant_id": "horizontal_row"}))
+            res = payload(await c.call_tool("record_partner_sets", {
+                "date": "2026-11-30", "session_key": "20261130_upper", "user_approval_reference": "valeurs de ma copine",
+                "sets": [{"variant_key": "horizontal_row", "set_index": 1, "is_warmup": True, "load_kg": 30, "reps": 10},
+                         {"variant_key": "horizontal_row", "set_index": 1, "load_kg": 66, "reps": 10},
+                         {"variant_key": "horizontal_row", "set_index": 2, "load_kg": 66, "reps": 10}]}))
+            assert res["success"] is True and res["sets_saved"] == 3
+            again = payload(await c.call_tool("record_partner_sets", {
+                "date": "2026-11-30", "session_key": "20261130_upper", "user_approval_reference": "correction",
+                "sets": [{"variant_key": "horizontal_row", "set_index": 1, "load_kg": 66, "reps": 12}]}))
+            assert again["sets_replaced"] == 3
+            hist = payload(await c.call_tool("get_partner_history", {"exercise_variant_id": "horizontal_row"}))
+            lst = payload(await c.call_tool("get_partner_history", {}))
+            after = payload(await c.call_tool("get_exercise_history", {"exercise_variant_id": "horizontal_row"}))
+            return before, hist, lst, after
+    before, hist, lst, after = run(go())
+    assert [s["reps"] for s in hist["sessions"][0]["work_sets"]] == [12]
+    assert hist["reference"]["last_logged"]["date"] == "2026-11-30"
+    assert lst["variants"][0]["variant_key"] == "horizontal_row"
+    assert before["sessions"] == after["sessions"]  # l'historique de l'utilisateur est intact
+
+
+def test_partenaire_refuse_valeur_vide(fresh):
+    async def go():
+        async with Client(build_server(fresh, _resolve)) as c:
+            return await c.call_tool("record_partner_sets", {
+                "date": "2026-11-30", "user_approval_reference": "test",
+                "sets": [{"variant_key": "horizontal_row", "set_index": 1, "load_kg": 66}]})
+    r = run(go())
+    assert r.is_error and "performance_required" in r.content[0].text

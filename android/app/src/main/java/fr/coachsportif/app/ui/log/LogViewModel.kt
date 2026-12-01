@@ -160,7 +160,7 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
                 else -> mergeCoachUpdate(saved, initialDraft(a))
             }
             ui.value = LogUi.Ready(a, draft)
-            loadStats()
+            loadStats(); loadPartnerStats()
             if (saved != null && saved.activityVersion != a.version) {
                 coachChanged.value = true
                 repo.saveDraft(draftKey, json.encodeToString(LogDraft.serializer(), draft))
@@ -273,7 +273,7 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
         else e.copy(partnerSets = List(e.sets.count { !it.isWarmup }.coerceAtLeast(1)) { SetDraft() })
     })
 
-    fun setDuo(on: Boolean) = edit { d -> withDuo(d.copy(duo = on)) }
+    fun setDuo(on: Boolean) { edit { d -> withDuo(d.copy(duo = on)) }; if (on) loadPartnerStats() }
 
     fun editPartnerSet(ex: Int, set: Int, transform: (SetDraft) -> SetDraft) = edit { d ->
         d.copy(exercises = d.exercises.mapIndexed { i, e ->
@@ -299,6 +299,45 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
         d.copy(exercises = d.exercises.mapIndexed { i, e ->
             if (i != ex) e else e.copy(partnerSets = e.partnerSets + SetDraft(load = e.partnerSets.lastOrNull()?.load ?: ""))
         })
+    }
+
+    fun partnerPayload(d: LogDraft): List<fr.coachsportif.app.domain.PartnerSetIn> {
+        if (!d.duo) return emptyList()
+        val out = mutableListOf<fr.coachsportif.app.domain.PartnerSetIn>()
+        d.exercises.forEachIndexed { i, e ->
+            var n = 0
+            e.partnerSets.filter { it.done }.forEach { s ->
+                val perf = s.perf.trim().toIntOrNull() ?: return@forEach
+                out += fr.coachsportif.app.domain.PartnerSetIn(
+                    variantKey = e.newVariant?.key ?: e.variantKey, exerciseName = e.name, exercisePosition = i + 1,
+                    setIndex = ++n, loadKg = Fmt.parseDecimal(s.load),
+                    reps = perf.takeIf { e.unit == "reps" || e.unit == "round_trips" },
+                    steps = perf.takeIf { e.unit == "steps" }, seconds = perf.takeIf { e.unit == "seconds" })
+            }
+        }
+        return out
+    }
+
+    /** Dernière performance de la partenaire, par variante (affichée et utilisée pour pré-remplir ses charges). */
+    val partnerStats = MutableStateFlow<Map<String, VariantStats>>(emptyMap())
+
+    fun loadPartnerStats() {
+        val d = (ui.value as? LogUi.Ready)?.draft ?: return
+        if (!d.duo) return
+        d.exercises.map { it.variantKey }.distinct().filter { it !in partnerStats.value }.forEach { k ->
+            viewModelScope.launch {
+                val h = runCatching { repo.partnerHistory(k, d.partnerName) }.getOrNull() ?: return@launch
+                val sessions = h.sessions.sortedByDescending { it.date }
+                partnerStats.value = partnerStats.value + (k to VariantStats(sessions.firstOrNull()?.date,
+                    sessions.firstOrNull()?.workSets.orEmpty(), sessions.flatMap { it.workSets }))
+                // pré-remplit ses charges vides avec sa dernière charge sur cette machine
+                val last = sessions.firstOrNull()?.workSets?.firstOrNull()?.loadKg ?: return@launch
+                edit { dd -> dd.copy(exercises = dd.exercises.map { e ->
+                    if (e.variantKey != k) e else e.copy(partnerSets = e.partnerSets.map { ps ->
+                        if (ps.load.isBlank() && !ps.done) ps.copy(load = Fmt.num(last)) else ps })
+                }) }
+            }
+        }
     }
 
     /** Résumé des valeurs de la partenaire, ajouté aux notes de la séance (son historique reste séparé du tien). */
@@ -564,6 +603,10 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
                         .also { if (it is SaveOutcome.Synced) repo.clearDraft(draftKey) }
                 }
             } else repo.complete(buildPayload(cur.activity, cur.draft), label)
+            // séries de la partenaire : rangées dans SON historique (jamais dans le tien)
+            val ps = partnerPayload(cur.draft)
+            if (ps.isNotEmpty() && outcome.value !is SaveOutcome.Rejected)
+                runCatching { repo.savePartner(cur.activity.date, cur.activity.sessionKey, cur.draft.partnerName, ps, label) }
             saving.value = false
         }
     }

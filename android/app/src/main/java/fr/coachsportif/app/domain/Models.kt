@@ -286,3 +286,21 @@ fun CompletedActivity.asActivity(): PlannedActivity = PlannedActivity(
     version = version,
     result = this,
 )
+
+
+/* ---------------------------------------------------------------- partenaire (mode duo) */
+@Serializable
+data class PartnerSetIn(
+    val variantKey: String,
+    val exerciseName: String? = null,
+    val exercisePosition: Int? = null,
+    val setIndex: Int,
+    val isWarmup: Boolean = false,
+    val loadKg: Double? = null,
+    val reps: Int? = null,
+    val steps: Int? = null,
+    val seconds: Int? = null,
+)
+
+@Serializable
+data class PartnerVariant(val variantKey: String, val name: String, val lastDate: String? = null)
