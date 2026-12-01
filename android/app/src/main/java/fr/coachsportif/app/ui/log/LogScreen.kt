@@ -726,7 +726,8 @@ private fun PartnerSets(vm: LogViewModel, i: Int, e: ExDraft, name: String, hasL
         }
         e.partnerSets.forEachIndexed { j, s ->
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("C${j + 1}", Modifier.width(36.dp), style = MaterialTheme.typography.labelMedium, color = c)
+                val lbl = if (s.isWarmup) "É" else "C" + (e.partnerSets.take(j + 1).count { !it.isWarmup })
+                Text(lbl, Modifier.width(36.dp), style = MaterialTheme.typography.labelMedium, color = c)
                 if (hasLoad) {
                     NumField(s.load, Modifier.weight(1f), decimal = true) { v -> vm.editPartnerSet(i, j) { it.copy(load = v) } }
                     Spacer(Modifier.width(6.dp))

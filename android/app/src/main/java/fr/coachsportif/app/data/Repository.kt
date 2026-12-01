@@ -150,6 +150,16 @@ class Repository(
         return flushOne(key)
     }
 
+    /** Séries de la partenaire enregistrées pour UNE séance (pour les retrouver en modifiant la séance). */
+    suspend fun partnerSession(date: String, sessionKey: String?, label: String): List<fr.coachsportif.app.domain.PartnerRow> {
+        fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
+        val key = sessionKey?.let { "session_key=eq.${enc(it)}" } ?: "session_key=is.null"
+        val path = "partner_sets?select=variant_key,exercise_name,exercise_position,set_index,is_warmup,load_kg,reps,steps,seconds" +
+            "&activity_date=eq.$date&$key&partner_label=eq.${enc(label)}&order=exercise_position.asc,is_warmup.desc,set_index.asc"
+        return AppJson.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(
+            fr.coachsportif.app.domain.PartnerRow.serializer()), api.select(path, token()))
+    }
+
     suspend fun variants(): List<VariantRow> =
         AppJson.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(VariantRow.serializer()),
             api.select("exercise_variants?select=key,name,equipment_variant,split&order=split,name", token()))

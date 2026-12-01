@@ -304,3 +304,17 @@ data class PartnerSetIn(
 
 @Serializable
 data class PartnerVariant(val variantKey: String, val name: String, val lastDate: String? = null)
+
+/** Ligne brute de partner_sets (lecture directe, protégée par RLS). */
+@Serializable
+data class PartnerRow(
+    val variantKey: String,
+    val exerciseName: String? = null,
+    val exercisePosition: Int? = null,
+    val setIndex: Int,
+    val isWarmup: Boolean = false,
+    val loadKg: Double? = null,
+    val reps: Int? = null,
+    val steps: Int? = null,
+    val seconds: Int? = null,
+)

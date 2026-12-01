@@ -149,6 +149,7 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
                 ui.value = LogUi.Ready(a, savedEdit?.takeIf { it.activityVersion == res.version } ?: draftFromResult(a, res))
                 excludeCompletedId = res.completedActivityId
                 loadStats()
+                loadPartnerSession(a)
                 return@launch
             }
             val saved = repo.loadDraft(sessionKey)?.let { runCatching { json.decodeFromString(LogDraft.serializer(), it) }.getOrNull() }
@@ -305,17 +306,38 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
         if (!d.duo) return emptyList()
         val out = mutableListOf<fr.coachsportif.app.domain.PartnerSetIn>()
         d.exercises.forEachIndexed { i, e ->
-            var n = 0
+            var n = 0; var w = 0
             e.partnerSets.filter { it.done }.forEach { s ->
                 val perf = s.perf.trim().toIntOrNull() ?: return@forEach
                 out += fr.coachsportif.app.domain.PartnerSetIn(
                     variantKey = e.newVariant?.key ?: e.variantKey, exerciseName = e.name, exercisePosition = i + 1,
-                    setIndex = ++n, loadKg = Fmt.parseDecimal(s.load),
+                    setIndex = if (s.isWarmup) ++w else ++n, isWarmup = s.isWarmup, loadKg = Fmt.parseDecimal(s.load),
                     reps = perf.takeIf { e.unit == "reps" || e.unit == "round_trips" },
                     steps = perf.takeIf { e.unit == "steps" }, seconds = perf.takeIf { e.unit == "seconds" })
             }
         }
         return out
+    }
+
+    /**
+     * Séance déjà terminée : on retrouve les séries de la partenaire enregistrées pour cette séance,
+     * pour pouvoir les revoir et les corriger (les lignes 👩 des notes sont alors régénérées, sans doublon).
+     */
+    private fun loadPartnerSession(a: PlannedActivity) = viewModelScope.launch {
+        val cur = (ui.value as? LogUi.Ready)?.draft ?: return@launch
+        if (cur.exercises.any { it.partnerSets.isNotEmpty() }) { loadPartnerStats(); return@launch }
+        val rows = runCatching { repo.partnerSession(a.date, a.sessionKey, cur.partnerName) }.getOrNull().orEmpty()
+        if (rows.isEmpty()) return@launch
+        edit { d -> d.copy(duo = true,
+            notes = d.notes.lines().filterNot { it.trimStart().startsWith("👩") }.joinToString("\n").trim(),
+            exercises = d.exercises.mapIndexed { i, e ->
+                val mine = rows.filter { r -> r.variantKey == e.variantKey && (r.exercisePosition == null || r.exercisePosition == i + 1) }
+                    .ifEmpty { rows.filter { it.variantKey == e.variantKey } }
+                if (mine.isEmpty()) e else e.copy(partnerSets = mine.map { r ->
+                    SetDraft(isWarmup = r.isWarmup, load = r.loadKg?.let { Fmt.num(it) } ?: "",
+                        perf = (r.reps ?: r.steps ?: r.seconds)?.toString() ?: "", done = true) })
+            }) }
+        loadPartnerStats()
     }
 
     /** Dernière performance de la partenaire, par variante (affichée et utilisée pour pré-remplir ses charges). */
@@ -327,7 +349,9 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
         d.exercises.map { it.variantKey }.distinct().filter { it !in partnerStats.value }.forEach { k ->
             viewModelScope.launch {
                 val h = runCatching { repo.partnerHistory(k, d.partnerName) }.getOrNull() ?: return@launch
-                val sessions = h.sessions.sortedByDescending { it.date }
+                val act = (ui.value as? LogUi.Ready)?.activity
+                val sessions = h.sessions.filterNot { act != null && it.date == act.date && it.plannedSessionKey == act.sessionKey }
+                    .sortedByDescending { it.date }
                 partnerStats.value = partnerStats.value + (k to VariantStats(sessions.firstOrNull()?.date,
                     sessions.firstOrNull()?.workSets.orEmpty(), sessions.flatMap { it.workSets }))
                 // pré-remplit ses charges vides avec sa dernière charge sur cette machine
@@ -345,7 +369,7 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
         if (!d.duo) return emptyList()
         val out = mutableListOf<String>()
         d.exercises.forEach { e ->
-            val done = e.partnerSets.filter { it.done && it.perf.isNotBlank() }
+            val done = e.partnerSets.filter { it.done && it.perf.isNotBlank() && !it.isWarmup }
             if (done.isEmpty()) return@forEach
             val unit = when (e.unit) { "steps" -> " pas"; "seconds" -> " s"; "round_trips" -> " A/R"; else -> "" }
             out += "👩 ${d.partnerName} — ${e.name} : " + done.joinToString(" / ") { s ->
