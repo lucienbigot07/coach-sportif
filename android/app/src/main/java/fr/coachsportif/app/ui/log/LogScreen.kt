@@ -744,8 +744,13 @@ private fun PartnerSets(vm: LogViewModel, i: Int, e: ExDraft, name: String, hasL
                 }
             }
         }
-        TextButton(onClick = { vm.addPartnerSet(i) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
-            Text("+ série pour $name", style = MaterialTheme.typography.labelSmall, color = c)
+        Row {
+            TextButton(onClick = { vm.addPartnerSet(i) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
+                Text("+ série pour $name", style = MaterialTheme.typography.labelSmall, color = c)
+            }
+            TextButton(onClick = { vm.addPartnerSet(i, warmup = true) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
+                Text("+ échauffement", style = MaterialTheme.typography.labelSmall, color = c)
+            }
         }
     }
 }

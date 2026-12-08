@@ -296,9 +296,11 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
         })
     }
 
-    fun addPartnerSet(ex: Int) = edit { d ->
+    fun addPartnerSet(ex: Int, warmup: Boolean = false) = edit { d ->
         d.copy(exercises = d.exercises.mapIndexed { i, e ->
-            if (i != ex) e else e.copy(partnerSets = e.partnerSets + SetDraft(load = e.partnerSets.lastOrNull()?.load ?: ""))
+            if (i != ex) e
+            else if (warmup) e.copy(partnerSets = listOf(SetDraft(isWarmup = true)) + e.partnerSets)
+            else e.copy(partnerSets = e.partnerSets + SetDraft(load = e.partnerSets.lastOrNull { !it.isWarmup }?.load ?: ""))
         })
     }
 
@@ -461,7 +463,9 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
             if (i != ex) e else {
                 val prev = e.sets.lastOrNull { it.isWarmup == warmup } ?: e.sets.lastOrNull()
                 val new = SetDraft(isWarmup = warmup, load = prev?.load ?: "")
-                if (warmup) e.copy(sets = listOf(new) + e.sets) else e.copy(sets = e.sets + new)
+                val withMine = if (warmup) e.copy(sets = listOf(new) + e.sets) else e.copy(sets = e.sets + new)
+                // mode duo : un échauffement pour toi = un échauffement pour elle aussi
+                if (warmup && d.duo) withMine.copy(partnerSets = listOf(SetDraft(isWarmup = true)) + e.partnerSets) else withMine
             }
         })
     }
