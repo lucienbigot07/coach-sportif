@@ -290,8 +290,7 @@ private fun ExerciseBlock(vm: LogViewModel, i: Int, e: ExDraft, partner: Pair<St
             val label = if (s.isWarmup) "É${++warm}" else "S${++work}"
             val workIdx = work - 1
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.width(44.dp), style = MaterialTheme.typography.labelLarge,
-                    color = if (s.isWarmup) muted else MaterialTheme.colorScheme.onSurface)
+                SetLabelChip(label, s.isWarmup, Modifier.width(44.dp), MaterialTheme.colorScheme.onSurface) { vm.toggleWarmup(i, j) }
                 if (hasLoad) Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     NumField(s.load, Modifier.weight(1f), decimal = true) { v -> vm.editSet(i, j) { it.copy(load = v) } }
                     if (j > 0) IconButton(onClick = { vm.copyPreviousLoad(i, j) }, modifier = Modifier.size(36.dp)) {
@@ -727,10 +726,12 @@ private fun PartnerSets(vm: LogViewModel, i: Int, e: ExDraft, name: String, hasL
         e.partnerSets.forEachIndexed { j, s ->
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 val lbl = if (s.isWarmup) "É" else "C" + (e.partnerSets.take(j + 1).count { !it.isWarmup })
-                Text(lbl, Modifier.width(36.dp), style = MaterialTheme.typography.labelMedium, color = c)
+                SetLabelChip(lbl, s.isWarmup, Modifier.width(36.dp), c) { vm.togglePartnerWarmup(i, j) }
                 if (hasLoad) {
                     NumField(s.load, Modifier.weight(1f), decimal = true) { v -> vm.editPartnerSet(i, j) { it.copy(load = v) } }
-                    Spacer(Modifier.width(6.dp))
+                    if (j > 0) IconButton(onClick = { vm.copyPreviousPartnerLoad(i, j) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Filled.ContentCopy, "Reprendre sa charge précédente", Modifier.size(16.dp), tint = c)
+                    } else Spacer(Modifier.width(6.dp))
                 }
                 NumField(s.perf, Modifier.weight(1f)) { v -> vm.editPartnerSet(i, j) { it.copy(perf = v) } }
                 Spacer(Modifier.width(6.dp))
@@ -752,5 +753,21 @@ private fun PartnerSets(vm: LogViewModel, i: Int, e: ExDraft, name: String, hasL
                 Text("+ échauffement", style = MaterialTheme.typography.labelSmall, color = c)
             }
         }
+    }
+}
+
+
+/** Libellé de série cliquable : un appui bascule travail ⇄ échauffement. */
+@Composable
+private fun SetLabelChip(label: String, warmup: Boolean, modifier: Modifier, color: Color, onToggle: () -> Unit) {
+    Box(modifier.padding(end = 4.dp)
+        .clip(RoundedCornerShape(8.dp))
+        .background(if (warmup) LocalExtra.current.muted.copy(alpha = 0.15f) else Color.Transparent)
+        .border(1.dp, if (warmup) LocalExtra.current.muted else color.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+        .clickable(onClick = onToggle)
+        .semantics { contentDescription = if (warmup) "$label : échauffement, appuie pour en faire une série de travail" else "$label : appuie pour en faire un échauffement" }
+        .padding(vertical = 6.dp),
+        contentAlignment = Alignment.Center) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (warmup) LocalExtra.current.muted else color)
     }
 }

@@ -433,6 +433,21 @@ class LogViewModel(private val repo: Repository, private val date: String, priva
         viewModelScope.launch { repo.saveDraft(draftKey, json.encodeToString(LogDraft.serializer(), next)) }
     }
 
+    /** Bascule une série entre travail et échauffement (petit bouton sur le libellé S1 / É1). */
+    fun toggleWarmup(ex: Int, set: Int) = editSet(ex, set) { it.copy(isWarmup = !it.isWarmup) }
+
+    fun togglePartnerWarmup(ex: Int, set: Int) = editPartnerSet(ex, set) { it.copy(isWarmup = !it.isWarmup) }
+
+    /** Copie la charge de la ligne précédente de la partenaire. */
+    fun copyPreviousPartnerLoad(ex: Int, set: Int) = edit { d ->
+        d.copy(exercises = d.exercises.mapIndexed { i, e ->
+            if (i != ex) e else {
+                val prev = e.partnerSets.take(set).lastOrNull { it.load.isNotBlank() }?.load ?: return@mapIndexed e
+                e.copy(partnerSets = e.partnerSets.mapIndexed { j, s -> if (j == set) s.copy(load = prev) else s })
+            }
+        })
+    }
+
     fun editSet(ex: Int, set: Int, f: (SetDraft) -> SetDraft) = edit { d ->
         d.copy(exercises = d.exercises.mapIndexed { i, e ->
             if (i != ex) e else e.copy(sets = e.sets.mapIndexed { j, s -> if (j == set) f(s) else s })
